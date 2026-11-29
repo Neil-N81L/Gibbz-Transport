@@ -163,6 +163,13 @@ function nextAfterTo(st, cfg, ctx, deps) {
   })();
 }
 
+// After a booking: how many seats are still free on that bus for the same stretch.
+function seatsLeftText(st) {
+  const left = Math.max(0, (st.free || []).length - st.count);
+  const where = `${st.buses > 1 ? `Bus ${st.bus}` : "this bus"} from ${legLabel(st)} on ${shortDate(st.date)}`;
+  return left === 0 ? `This was the last seat: ${where} is now full.` : `There ${left === 1 ? "is 1 seat" : `are ${left} seats`} left on ${where}.`;
+}
+
 const randRef = (rng) => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "GZ-"; for (let i = 0; i < 5; i++) s += a[Math.floor(rng() * a.length)]; return s; };
 
 // ---------- main entry ----------
@@ -309,6 +316,7 @@ export async function handle(input, ctx, deps) {
         `Be at ${boardAt(cfg, st.dir, st.from)} by about ${stopTime(cfg, st.dir, st.from)}.`,
         ...st.seats.map((s, i) => `Seat ${s}: ${st.names[i]}${st.count > 1 ? ` (${base}-${i + 1})` : ""}`),
         `Total ${nad(fare * st.count)}.`, "",
+        seatsLeftText(st), "",
         cfg.payment || "", "",
         `Questions? Send *staff* or call ${cfg.staffPhones || "081 207 3832"}.`,
       ];
