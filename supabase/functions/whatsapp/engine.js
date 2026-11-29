@@ -167,7 +167,7 @@ function nextAfterTo(st, cfg, ctx, deps) {
 function seatsLeftText(st) {
   const left = Math.max(0, (st.free || []).length - st.count);
   const where = `${st.buses > 1 ? `Bus ${st.bus}` : "this bus"} from ${legLabel(st)} on ${shortDate(st.date)}`;
-  return left === 0 ? `This was the last seat: ${where} is now full.` : `There ${left === 1 ? "is 1 seat" : `are ${left} seats`} left on ${where}.`;
+  return left === 0 ? `${st.count > 1 ? "Those were the last free seats" : "That was the last free seat"}: ${where} is now full.` : `There ${left === 1 ? "is 1 seat" : `are ${left} seats`} left on ${where}.`;
 }
 
 const randRef = (rng) => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "GZ-"; for (let i = 0; i < 5; i++) s += a[Math.floor(rng() * a.length)]; return s; };
