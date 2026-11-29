@@ -7,6 +7,8 @@ const deps = {
   getTrips: async () => [],
   insertBookings: async (rows) => { for (const r of rows) if (bookings.some((b) => b.status !== "cancelled" && b.trip_date === r.trip_date && b.dir === r.dir && (b.bus_no || 1) === (r.bus_no || 1) && b.seat === r.seat && b.from_idx < r.to_idx && r.from_idx < b.to_idx)) return { conflict: true }; bookings.push(...rows); return { ok: true }; },
   myBookings: async (w) => bookings.filter((b) => b.wa_id === w),
+  // like the database's loyalty_status: distinct journeys under this cell number, mod 11
+  getLoyalty: async (p) => { const t = new Set(bookings.filter((b) => b.status !== "cancelled" && b.phone === p).map((b) => b.trip_date + b.dir)).size + (p === "0813334444" ? 10 : 0); return { position: t % 11, due: t % 11 === 10 }; },
 };
 const now = new Date("2026-11-23T21:05:00Z");
 async function say(w, input) {
@@ -60,3 +62,8 @@ for (let seat = 1; seat <= 12; seat++) bookings.push({ ref: "CL-FULL" + seat, tr
 const C = "264819998888";
 for (const inp of [{ text: "book" }, { id: "dir_WHK-OMD" }, { id: "date_2026-11-25" }, { id: "from_0" }, { id: "to_6" }, { id: "count_2" }, { id: "seats_any" }, { text: "Anna Smith" }, { text: "Ben Smith" }, { id: "phone_same" }, { id: "pay_Wallet" }, { id: "confirm_yes" }]) await say(C, inp);
 console.log(bookings.filter((b) => b.wa_id === C).map((b) => `${b.ref} bus${b.bus_no} seat${b.seat}`));
+
+// ---- loyalty: B has travelled 10 trips already, so this 11th trip is 10% off ----
+console.log("\n==== loyalty 11th trip ====");
+for (const inp of [{ text: "menu" }, { id: "menu_book" }, { id: "dir_OMD-WHK" }, { id: "date_2026-11-26" }, { id: "from_0" }, { id: "to_4" }, { id: "count_1" }, { id: "seats_any" }, { text: "Ben Shikongo" }, { id: "phone_same" }, { id: "pay_Cash" }, { id: "confirm_yes" }]) await say(B, inp);
+console.log(bookings.filter((b) => b.loyalty).map((b) => `${b.ref} fare ${b.fare} ${b.notes}`));

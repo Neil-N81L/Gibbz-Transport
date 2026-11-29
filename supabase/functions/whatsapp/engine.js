@@ -119,7 +119,7 @@ function prompt(step, st, cfg, ctx) {
     }
     case "names": return text(st.count > 1 ? `What is the full name of passenger ${st.names.length + 1} of ${st.count} (seat ${st.seats[st.names.length]}), as on their ID?` : "What is the passenger's full name, as on their ID?");
     case "phone": return buttons(`Which cell number should we use for this booking?\n\nTap below to use ${prettyPhone(localPhone(ctx.waId))}, or type another number.`, [["phone_same", "Use this number"]]);
-    case "pay": return buttons(`How will you pay the ${nad(legFare(cfg, st.dir, st.from, st.to) * st.count)}?\n\nYou can pay cash on the bus, by EFT, or with eWallet, BlueWallet or NedWallet.`, PAY_BTNS);
+    case "pay": return buttons(`${st.loyalty?.due ? "🎉 This is your 11th trip with us, so you get 10% off!\n\n" : ""}How will you pay the ${nad(legFare(cfg, st.dir, st.from, st.to) * st.count - loyaltyOff(st, legFare(cfg, st.dir, st.from, st.to)))}?\n\nYou can pay cash on the bus, by EFT, or with eWallet, BlueWallet or NedWallet.`, PAY_BTNS);
     case "confirm": {
       const fare = legFare(cfg, st.dir, st.from, st.to);
       const lines = [
@@ -130,7 +130,7 @@ function prompt(step, st, cfg, ctx) {
         `Board at: ${boardAt(cfg, st.dir, st.from)}, about ${stopTime(cfg, st.dir, st.from)}`,
         ...st.seats.map((s, i) => `Seat ${s}: ${st.names[i]}`),
         `Cell: ${prettyPhone(st.phone)}`,
-        `Fare: ${nad(fare * st.count)}${st.count > 1 ? ` (${st.count} × ${nad(fare)})` : ""}, paying by ${st.pay}`,
+        `Fare: ${nad(fare * st.count - loyaltyOff(st, fare))}${st.count > 1 ? ` (${st.count} × ${nad(fare)})` : ""}${loyaltyOff(st, fare) ? ` after the 10% loyalty discount (${nad(loyaltyOff(st, fare))} off)` : ""}, paying by ${st.pay}`,
       ];
       return buttons(lines.join("\n"), [["confirm_yes", "Confirm booking"], ["confirm_restart", "Start over"], ["confirm_no", "Cancel"]]);
     }
@@ -163,6 +163,16 @@ function nextAfterTo(st, cfg, ctx, deps) {
   })();
 }
 
+// Loyalty reward: every 11th trip (one journey under the same cell number) is 10% off one seat, then the count starts again.
+// st.loyalty = { position, due } from the database: position = trips so far mod 11, due when position is 10.
+const loyaltyOff = (st, fare) => (st.loyalty?.due ? Math.round(fare * 0.1) : 0);
+function loyaltyText(st) {
+  if (!st.loyalty) return "";
+  if (st.loyalty.due) return "🎉 *Loyalty reward:* this is your 11th trip with us, so you get 10% off. Your trip count now starts again.";
+  const n = (Number(st.loyalty.position) || 0) + 1, left = 10 - n;
+  return `Loyalty: this is trip ${n} of 10 with us. ${left === 0 ? "Your next trip is 10% off!" : `After ${left} more trip${left > 1 ? "s" : ""}, your next one is 10% off.`}`;
+}
+
 // After a booking: how many seats are still free on that bus for the same stretch.
 function seatsLeftText(st) {
   const left = Math.max(0, (st.free || []).length - st.count);
@@ -174,7 +184,7 @@ const randRef = (rng) => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s =
 
 // ---------- main entry ----------
 // input: { id?: string, text?: string, payload?: string }   ctx: { waId, profileName, now: Date, rng? }
-// deps: getSession, saveSession, getSettings, getTaken(date, dir), getTrips(date, dir), insertBookings(rows), myBookings(waId, fromDate),
+// deps: getLoyalty(phone) -> { position, due } (optional), getSession, saveSession, getSettings, getTaken(date, dir), getTrips(date, dir), insertBookings(rows), myBookings(waId, fromDate),
 //       answerReconfirm(baseRef, waId, yes) -> the bookings it changed
 export async function handle(input, ctx, deps) {
   const cfg = await deps.getSettings();
@@ -287,6 +297,7 @@ export async function handle(input, ctx, deps) {
         if (!/^(\+?264|0)\d{8,9}$/.test(d)) return again("That doesn't look like a Namibian cell number. Please send it like 081 234 5678.");
         st.phone = d.startsWith("0") ? d : "0" + d.replace(/^\+?264/, "");
       }
+      st.loyalty = deps.getLoyalty ? await deps.getLoyalty(st.phone).catch(() => null) : null;
       st.step = "pay"; return again();
     }
     case "pay": {
@@ -302,7 +313,9 @@ export async function handle(input, ctx, deps) {
       const base = randRef(ctx.rng || Math.random);
       const rows = st.seats.map((seat, i) => ({
         ref: st.count > 1 ? `${base}-${i + 1}` : base, trip_date: st.date, dir: st.dir, bus_no: st.bus || 1, seat, from_idx: st.from, to_idx: st.to,
-        name: st.names[i], phone: st.phone, fare, paid: false, method: "", notes: `Will pay by ${st.pay}`, source: "whatsapp", wa_id: ctx.waId,
+        name: st.names[i], phone: st.phone, fare: i === 0 ? fare - loyaltyOff(st, fare) : fare, paid: false, method: "",
+        notes: `Will pay by ${st.pay}${i === 0 && st.loyalty?.due ? ". 11th trip: 10% loyalty discount" : ""}`, source: "whatsapp", wa_id: ctx.waId,
+        ...(i === 0 && st.loyalty?.due ? { loyalty: true } : {}),
       }));
       const res = await deps.insertBookings(rows);
       if (res.conflict) {
@@ -315,7 +328,8 @@ export async function handle(input, ctx, deps) {
         `${legLabel(st)}, ${longDate(st.date)}${st.buses > 1 ? `, Bus ${st.bus}` : ""}`,
         `Be at ${boardAt(cfg, st.dir, st.from)} by about ${stopTime(cfg, st.dir, st.from)}.`,
         ...st.seats.map((s, i) => `Seat ${s}: ${st.names[i]}${st.count > 1 ? ` (${base}-${i + 1})` : ""}`),
-        `Total ${nad(fare * st.count)}.`, "",
+        `Total ${nad(fare * st.count - loyaltyOff(st, fare))}${loyaltyOff(st, fare) ? ` (10% loyalty discount: ${nad(loyaltyOff(st, fare))} off)` : ""}.`, "",
+        loyaltyText(st), "",
         seatsLeftText(st), "",
         cfg.payment || "", "",
         `Questions? Send *staff* or call ${cfg.staffPhones || "081 207 3832"}.`,

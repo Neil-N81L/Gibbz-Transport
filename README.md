@@ -61,6 +61,13 @@ At 20:00 the evening before travel, after the 17:00 confirmations, the bot sends
 - **Language:** English (`en`)
 - **Body:** `Hi {{1}}, your GIBBZ Transport trip is confirmed. {{2}}, {{3}}, seat {{4}}. Please be at {{5}} by {{6}}. Your driver is {{7}}. Reference {{8}}. Safe travels!`
 
+## Loyalty reward
+
+Every 11th trip a customer takes is 10% off, then their count starts again. A trip is one journey (one date and direction) booked under the customer's cell number. Cancelled bookings don't count, so cancel no-shows on the staff site.
+
+- **WhatsApp:** after the customer gives their cell number, the bot checks their count. On the 11th trip it takes 10% off one seat and says so. Otherwise the confirmation says, for example, "this is trip 4 of 10".
+- **Staff site:** when you type a customer's cell number on a new booking, a yellow note shows their count. On the 11th trip the fare drops by 10% by itself, and the booking's notes say "11th trip: 10% loyalty discount".
+
 ## Several buses a day
 
 Each direction can run up to six buses on the same day (Bus 1, Bus 2 and so on). Seats are booked per bus, so seat 4 on Bus 1 and seat 4 on Bus 2 are different seats.

@@ -264,6 +264,8 @@ td.seatno { font-family: var(--font-display); font-weight: 800; font-size: 17px;
 .confirmbox { border: 1.5px solid var(--bad); background: var(--surface); border-radius: 10px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .seat:hover, .btn:hover { transform: none !important; } }
 
+.loyal { font-size: 13.5px; font-weight: 600; background: var(--accent-soft); color: var(--ink); border-radius: 8px; padding: 8px 10px; }
+.loyal[hidden] { display: none; }
 </style>
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
@@ -640,8 +642,9 @@ td.seatno { font-family: var(--font-display); font-weight: 800; font-size: 17px;
       others.length ? el("div", { style: "font-size:13px;background:var(--brand-soft);border-radius:8px;padding:8px 10px" }, "Also on this seat: " + others.map((o) => `${o.name} (${legText(o.dir, o.from, o.to)})`).join("; ")) : null,
       el("div", { class: "field" }, el("label", { for: "fName", text: "Passenger name" }), el("input", { type: "text", id: "fName", name: "name", required: true, autocomplete: "off", placeholder: "Full name as on ID" })),
       el("div", { class: "two" },
-        el("div", { class: "field" }, el("label", { for: "fPhone", text: "Cell number" }), el("input", { type: "tel", id: "fPhone", name: "phone", required: true, placeholder: "081 234 5678", inputmode: "tel" })),
+        el("div", { class: "field" }, el("label", { for: "fPhone", text: "Cell number" }), el("input", { type: "tel", id: "fPhone", name: "phone", required: true, placeholder: "081 234 5678", inputmode: "tel", onchange: (e) => checkLoyalty(e.target.form, fare) })),
         el("div", { class: "field" }, el("label", { for: "fFare", text: "Fare (N$)" }), el("input", { type: "number", id: "fFare", name: "fare", min: "0", step: "10", value: String(fare) }))),
+      el("div", { id: "fLoyal", class: "loyal", hidden: true, role: "status" }),
       el("div", { class: "field" }, el("label", { for: "fPickup", text: "Pick-up spot" }), el("input", { type: "text", id: "fPickup", name: "pickup", placeholder: pointAt(S.dir, S.from) ? `Usual spot: ${pointAt(S.dir, S.from)}` : `e.g. Engen garage, ${stopName(S.dir, S.from)}` })),
       el("div", { class: "two" },
         el("label", { class: "check" }, el("input", { type: "checkbox", id: "fPaid", name: "paid" }), "Paid already"),
@@ -791,6 +794,26 @@ td.seatno { font-family: var(--font-display); font-weight: 800; font-size: 17px;
   const toB = (r) => ({ key: r.id, ref: r.ref, trip: `${r.trip_date}_${r.dir}_${r.bus_no || 1}`, date: r.trip_date, dir: r.dir, bus: r.bus_no || 1, seat: r.seat, from: r.from_idx, to: r.to_idx,
     name: r.name, phone: r.phone, fare: Number(r.fare), pickup: r.pickup, paid: r.paid, method: r.method, notes: r.notes, source: r.source, reconfirm: r.reconfirm_status });
 
+  // Loyalty reward: every 11th trip under the same cell number is 10% off (counted in the database by loyalty_status).
+  async function checkLoyalty(form, fare) {
+    const box = form.querySelector("#fLoyal"); const phone = form.phone.value.trim();
+    delete form.dataset.loyalty; box.hidden = true;
+    if (phone.replace(/\D/g, "").length < 9 || !sb.rpc) return;
+    try {
+      const { data, error } = await sb.rpc("loyalty_status", { p_phone: phone });
+      if (error || !data || form.phone.value.trim() !== phone) return;
+      if (data.due) {
+        const off = Math.round(fare * 0.1);
+        form.fare.value = String(fare - off); form.dataset.loyalty = "1";
+        box.textContent = `🎉 11th trip for this customer: 10% loyalty discount applied (${nad(off)} off).`;
+      } else {
+        const n = data.position + 1, left = 10 - n;
+        box.textContent = `Loyalty: trip ${n} of 10 for this customer${left === 0 ? ". Their next trip is 10% off." : `. ${left} more before a 10% discount.`}`;
+      }
+      box.hidden = false;
+    } catch { /* loyalty is a bonus; booking still works without it */ }
+  }
+
   async function book(form) {
     const name = form.name.value.trim(); const phone = form.phone.value.trim();
     if (!name || !phone) { S.error = "Enter the passenger's name and cell number."; render(); return; }
@@ -798,7 +821,8 @@ td.seatno { font-family: var(--font-display); font-weight: 800; font-size: 17px;
     const seat = S.selected;
     const row = { ref: "GZ-" + rand(5), trip_date: S.date, dir: S.dir, bus_no: S.bus, seat, from_idx: S.from, to_idx: S.to, name, phone,
       fare: Number(form.fare.value) || 0, pickup: form.pickup.value.trim(), paid: form.paid.checked, method: form.paid.checked ? form.method.value : "",
-      notes: form.notes.value.trim(), source: "staff" };
+      notes: [form.notes.value.trim(), form.dataset.loyalty ? "11th trip: 10% loyalty discount" : ""].filter(Boolean).join(". "), source: "staff",
+      ...(form.dataset.loyalty ? { loyalty: true } : {}) };
     S.busy = true; S.error = ""; render();
     const { data, error } = await sb.from("bookings").insert(row).select().single();
     if (error) {

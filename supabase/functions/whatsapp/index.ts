@@ -55,6 +55,11 @@ const deps = {
     if (e2) throw e2;
     return mine;
   },
+  async getLoyalty(phone: string) {
+    const { data, error } = await db.rpc("loyalty_status", { p_phone: phone });
+    if (error) { console.error("loyalty failed", error); return null; }
+    return data;
+  },
   async myBookings(waId: string, fromDate: string) {
     const { data, error } = await db.from("bookings").select("ref, trip_date, dir, bus_no, seat, from_idx, to_idx, name, fare, paid")
       .eq("wa_id", waId).eq("status", "confirmed").gte("trip_date", fromDate).order("trip_date").order("seat").limit(10);
