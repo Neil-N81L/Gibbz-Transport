@@ -491,14 +491,22 @@ td.seatno { font-family: var(--font-display); font-weight: 800; font-size: 17px;
         el("span", { class: "dm", text: sat ? "No bus" : fmtDate(d, { month: "short" }) })));
     }
   }
+  // Both lists show every town in the same order. Picking the two towns sets the direction:
+  // towards Lüderitz if the getting-off town comes later on the road from Windhoek, otherwise towards Windhoek.
   function renderLegs() {
-    const r = route(S.dir);
-    const mk = (id, label, val, lo, hi, on) => el("div", { class: "field" }, el("label", { for: id, text: label }),
-      el("select", { id, onchange: (e) => on(Number(e.target.value)) }, ...r.map((s, i) => i >= lo && i <= hi ? el("option", { value: String(i), selected: i === val, text: `${s} · ${stopTime(S.dir, i)}` }) : null)));
+    const r = route(S.dir); const fromName = r[S.from], toName = r[S.to];
+    const mk = (id, label, val, on) => el("div", { class: "field" }, el("label", { for: id, text: label }),
+      el("select", { id, onchange: (e) => on(e.target.value) }, ...STOPS.map((s) => el("option", { value: s, selected: s === val, text: s }))));
+    const setLeg = (from, to, changed) => {
+      if (from === to) { const end = STOPS[STOPS.length - 1]; if (changed === "from") to = from === end ? STOPS[0] : end; else from = to === STOPS[0] ? STOPS[STOPS.length - 1] : STOPS[0]; }
+      const dir = STOPS.indexOf(from) < STOPS.indexOf(to) ? "WHK-OMD" : "OMD-WHK"; const rr = route(dir);
+      const flipped = dir !== S.dir; S.dir = dir; S.from = rr.indexOf(from); S.to = rr.indexOf(to);
+      if (flipped) { try { localStorage.setItem("cl-dir", dir); } catch (e) {} changeTrip(); } else legChanged();
+    };
     $("legs").replaceChildren(
-      mk("legFrom", "Getting on at", S.from, 0, r.length - 2, (v) => { S.from = v; if (S.to <= v) S.to = v + 1; legChanged(); }),
+      mk("legFrom", "Getting on at", fromName, (v) => setLeg(v, toName, "from")),
       el("div", { class: "arrow", text: "→" }),
-      mk("legTo", "Getting off at", S.to, 1, r.length - 1, (v) => { S.to = v; if (S.from >= v) S.from = v - 1; legChanged(); }),
+      mk("legTo", "Getting off at", toName, (v) => setLeg(fromName, v, "to")),
       el("div", { class: "fare num", text: nad(legFare(S.dir, S.from, S.to)) }));
   }
   function legChanged() { S.selected = null; S.focusSeat = null; S.lastTicket = null; S.error = ""; S.confirmCancel = null; render(); }
